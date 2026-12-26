@@ -1,0 +1,49 @@
+name: Publicar APK firmado localmente
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nido-local-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v') && vars.NIDO_AUTOMATED_SIGNING != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Descargar el paquete de distribución
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/signed/${{ github.ref_name }}
+          persist-credentials: false
+      - name: Comprobar suma, certificado, paquete y versión
+        run: |
+          set -euo pipefail
+          [[ $GITHUB_REF_NAME =~ ^v([1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]]
+          code=$((BASH_REMATCH[1]*1000000+BASH_REMATCH[2]*1000+BASH_REMATCH[3]))
+          [[ -f Nido.apk && ! -L Nido.apk && -f Nido.apk.sha256 && ! -L Nido.apk.sha256 ]]
+          sha256sum Nido.apk | cmp - Nido.apk.sha256
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cert=$("$sdk/apksigner" verify --print-certs Nido.apk | awk '/certificate SHA-256 digest:/ {print $NF}')
+          [[ "$cert" == 9618baa02ad19d59640b72cefe3ca602e98e3b53a18224eeb52eb12770765e08 ]]
+          meta=$("$sdk/aapt2" dump badging Nido.apk)
+          [[ "$meta" == "package: name='es.nido.hogar' versionCode='$code' versionName='${GITHUB_REF_NAME#v}' "* ]]
+      - name: Publicar la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-pre-releases --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | sort -Vr | sed -n '1p')
+          if [[ -n "$latest" && "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | sed -n '1p')" == "$GITHUB_REF_NAME" ]]; then
+            echo "La versión debe superar a $latest"; exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" Nido.apk Nido.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Nido ${GITHUB_REF_NAME#v}" \
+            --notes "Descarga Nido.apk y ábrelo en Android 9 o posterior. Incluye una casa ficticia. Para usar dispositivos reales, vincula tu servidor desde Ajustes → Conectar Home Assistant.
+
+          En Ajustes → Actualizaciones puedes gestionar la búsqueda de nuevas versiones firmadas y el permiso de instalación de Android. Consulta el README para conocer los requisitos y las opciones de privacidad."

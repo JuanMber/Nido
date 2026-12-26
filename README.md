@@ -57,3 +57,7 @@ Con el código de la versión ya subido a la rama principal y los archivos firma
 gh release create v1.0.1 build/Nido.apk build/Nido.apk.sha256 \
   --target "$(git rev-parse HEAD)" --title "Nido 1.0.1" --latest --generate-notes
 ```
+
+## Publicar mediante Actions con firma local
+
+Este repositorio también permite que GitHub Actions publique binarios firmados fuera de GitHub. Con NIDO_AUTOMATED_SIGNING desactivada, crea primero una rama independiente llamada `signed/v1.0.1` con solo los archivos públicos `Nido.apk` y `Nido.apk.sha256` en la raíz. Después sube la etiqueta `v1.0.1` sobre el código fuente correspondiente de main. Sustituye la versión del ejemplo en ambos nombres. El flujo comprueba la suma, la identidad de la aplicación, la huella del certificado y la versión antes de crear la publicación. No necesita acceso a la clave privada. Si distribuyes una aplicación propia, ajusta los identificadores y la huella esperada en el flujo.
