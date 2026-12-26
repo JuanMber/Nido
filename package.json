@@ -1,0 +1,29 @@
+{
+  "name": "nido",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "dev": "vite",
+    "build": "vite build && node standalone.mjs",
+    "preview": "vite preview",
+    "e2e": "node tests/e2e.mjs http://localhost:3000/Nido.html"
+  },
+  "keywords": [],
+  "author": "",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3"
+  }
+}

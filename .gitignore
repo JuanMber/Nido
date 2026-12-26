@@ -1,0 +1,14 @@
+node_modules/
+dist/
+scratch/
+build/
+Nido.html
+*.apk
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pem
+.env*
+*.key
+local.properties

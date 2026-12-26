@@ -1,0 +1,74 @@
+name: Publicar Nido para Android
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión nueva sin la v, por ejemplo 1.0.1
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: nido-release
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: vars.NIDO_AUTOMATED_SIGNING == 'true' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Comprobar versión
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -eu
+          version=${REQUESTED:-${GITHUB_REF_NAME#v}}
+          [[ $version =~ ^[1-9][0-9]{0,2}\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || exit 2
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Instalar herramientas
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Pruebas y compilación de la interfaz
+        run: |
+          npm ci
+          npm test
+          npm run build
+          bash android/test.sh
+      - name: Firmar y comprobar APK
+        env:
+          NIDO_KEYSTORE_BASE64: ${{ secrets.NIDO_KEYSTORE_BASE64 }}
+          NIDO_STORE_PASSWORD: ${{ secrets.NIDO_STORE_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          export NIDO_KEYSTORE="$RUNNER_TEMP/nido.p12"
+          trap 'rm -f "$NIDO_KEYSTORE"' EXIT
+          printf '%s' "$NIDO_KEYSTORE_BASE64" | base64 --decode > "$NIDO_KEYSTORE"
+          unset NIDO_KEYSTORE_BASE64
+          bash android/build.sh "$VERSION"
+      - name: Publicar versión estable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          latest=$(gh release list --exclude-pre-releases --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' | sort -Vr | head -1)
+          if [[ -n "$latest" && "$(printf '%s\n' "$latest" "v$VERSION" | sort -V | head -1)" == "v$VERSION" ]]; then
+            echo "La versión debe superar a $latest"; exit 1
+          fi
+          gh release create "v$VERSION" build/Nido.apk build/Nido.apk.sha256 \
+            --target "$GITHUB_SHA" --latest --title "Nido $VERSION" --generate-notes
