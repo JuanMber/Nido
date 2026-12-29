@@ -15,7 +15,15 @@ import java.lang.ref.WeakReference;
 public final class MainActivity extends Activity {
     private static WeakReference<MainActivity> current = new WeakReference<>(null);
     private WebView web;
-    private boolean returningFromSettings;
+    private String pendingPermission;
+    private Button installButton;
+    private final Runnable periodic = new Runnable(){
+        @Override public void run(){
+            if(foreground()!=MainActivity.this) return;
+            Updates.check(MainActivity.this,false,null);
+            web.postDelayed(this,300000L);
+        }
+    };
     private AlertDialog options;
     private TextView status;
 
@@ -48,10 +56,15 @@ public final class MainActivity extends Activity {
         settings.setSupportMultipleWindows(false);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView w,String url) {
+                if("http://nido.invalid/".equals(url)) syncUpdate();
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest request) {
                 if (!request.isForMainFrame() || !request.hasGesture()) return true;
                 Uri uri = request.getUrl();
                 if ("nido://updates".equals(uri.toString())) showUpdates();
+                else if ("nido".equals(uri.getScheme()) && "install".equals(uri.getHost()))
+                    requestInstall(uri.getLastPathSegment());
                 else if (("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()))
                        && uri.getHost()!=null && !uri.getHost().equals("nido.invalid")) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
@@ -69,6 +82,11 @@ public final class MainActivity extends Activity {
             }
         });
         // Only the bundled page is loaded. It connects to Home Assistant over WebSocket.
+        SharedPreferences store=Updates.prefs(this);
+        if(!BuildInfo.VERSION.equals(store.getString("installed",""))) {
+            store.edit().putString("installed",BuildInfo.VERSION).remove("message")
+                .remove("last").remove("pendingAt").remove("available").apply();
+        }
         web.loadUrl("http://nido.invalid/");
         Updates.schedule(this);
     }
@@ -76,14 +94,19 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         current = new WeakReference<>(this);
-        if(returningFromSettings) {
-            returningFromSettings=false;
-            if(getPackageManager().canRequestPackageInstalls()) Updates.check(this,true,null);
-            else showUpdates();
-        } else if(Updates.automatic(this)) Updates.check(this,false,null);
+        syncUpdate();
+        web.removeCallbacks(periodic);
+        if(pendingPermission!=null) {
+            String tag=pendingPermission;
+            pendingPermission=null;
+            if(getPackageManager().canRequestPackageInstalls()) requestInstall(tag);
+            else message("Permiso pendiente. Puedes volver a intentarlo desde la campana.");
+            web.postDelayed(periodic,300000L);
+        } else periodic.run();
     }
 
     @Override protected void onPause() {
+        web.removeCallbacks(periodic);
         if(current.get()==this) current.clear();
         super.onPause();
     }
@@ -104,20 +127,41 @@ public final class MainActivity extends Activity {
         else Toast.makeText(this,text,Toast.LENGTH_LONG).show();
     }
 
-    void askPermission() {
-        new AlertDialog.Builder(this).setTitle("Actualización de Nido")
-            .setMessage("La nueva versión se ha verificado. Para actualizar desde GitHub, permite a Nido instalar aplicaciones. Android puede pedirte otra confirmación.")
-            .setNegativeButton("Más tarde",null)
-            .setPositiveButton("Abrir ajustes",(d,i)->openPermission()).show();
+    void syncUpdate() {
+        String tag=Updates.available(this);
+        boolean busy=Updates.busy();
+        if(installButton!=null) {
+            installButton.setVisibility(tag.isEmpty()?View.GONE:View.VISIBLE);
+            installButton.setEnabled(!busy);
+            installButton.setText(busy?"Descargando y verificando…":"Instalar actualización "+tag);
+            installButton.setOnClickListener(v->requestInstall(tag));
+        }
+        // Only a validated version number and a boolean enter the local page.
+        String payload=tag.isEmpty()?"null":"{tag:"+org.json.JSONObject.quote(tag)+",busy:"+busy+"}";
+        web.evaluateJavascript("window.nidoUpdate="+payload+
+            ";window.dispatchEvent(new Event('nido-update'));",null);
     }
 
-    private void openPermission() {
+    private void requestInstall(String tag) {
+        if(tag==null || tag.isEmpty() || !tag.equals(Updates.available(this)) || Updates.busy()) return;
+        if(getPackageManager().canRequestPackageInstalls()) {
+            Updates.accept(this,tag);
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Permiso de Android")
+            .setMessage("Permite a Nido instalar aplicaciones. Al volver, Nido descargará la versión "+
+                tag.substring(1)+" y comprobará su firma antes de instalarla.")
+            .setNegativeButton("Más tarde",null)
+            .setPositiveButton("Abrir ajustes",(d,i)->openPermission(tag)).show();
+    }
+
+    private void openPermission(String tag) {
         try {
-            returningFromSettings=true;
+            pendingPermission=tag;
             startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:"+getPackageName())));
         } catch(ActivityNotFoundException e) {
-            returningFromSettings=false;
+            pendingPermission=null;
             message("Busca «Instalar aplicaciones desconocidas» en los ajustes de Android.");
         }
     }
@@ -130,27 +174,29 @@ public final class MainActivity extends Activity {
         layout.setPadding(px,px/2,px,px/2);
         TextView info=new TextView(this);
         info.setText("Nido "+BuildInfo.VERSION+" · GitHub Releases\n"+BuildInfo.REPO+
-            "\n\nSe comprueban las versiones estables al abrir y periódicamente. Solo se instalan APK de Nido con la misma firma. Android puede solicitar confirmación.");
+            "\n\nCuando haya una nueva versión, verás un aviso en Nido. Tú decides cuándo descargarla e instalarla. Android puede pedir confirmación.");
         layout.addView(info);
         Switch enabled=new Switch(this);
         enabled.setPadding(0,px,0,px);
-        enabled.setText("Actualización automática  ");
+        enabled.setText("Buscar actualizaciones automáticamente  ");
         enabled.setChecked(Updates.automatic(this));
         enabled.setOnCheckedChangeListener((button,checked)->{
             Updates.prefs(this).edit().putBoolean("automatic",checked).apply();
             Updates.schedule(this);
+            if(checked) Updates.check(this,false,null);
         });
         layout.addView(enabled);
         status=new TextView(this);
         status.setText(Updates.prefs(this).getString("message",""));
         layout.addView(status);
+        installButton=new Button(this);
+        layout.addView(installButton);
+        syncUpdate();
         ScrollView scroll=new ScrollView(this);
         scroll.addView(layout);
         AlertDialog.Builder builder=new AlertDialog.Builder(this)
             .setTitle("Actualizaciones").setView(scroll)
             .setNegativeButton("Cerrar",null).setPositiveButton("Buscar ahora",null);
-        if(!getPackageManager().canRequestPackageInstalls())
-            builder.setNeutralButton("Permitir instalación",(d,i)->openPermission());
         options=builder.create();
         options.show();
         options.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v->{

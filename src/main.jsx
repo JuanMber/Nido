@@ -36,6 +36,7 @@ import {
 import { demo, currentDemo, updateTV, get, put, fmt, uid, types, label } from './data'
 import { Card, Product, Controls, Switch, Extras, SceneIcon } from './cards'
 import { linkHome, service, normalize, deferredClimate } from './home'
+import { useUpdate, UpdateNotice } from './update'
 import logo from './assets/logo.svg'
 import '@fontsource-variable/dm-sans'
 import './style.css'
@@ -141,6 +142,8 @@ function Dialog({ title, back, children }) {
 }
 
 function App() {
+  const update = useUpdate()
+  const [postponed, postpone] = useState(null)
   const [page, setPage] = useState(0),
     [room, setRoom] = useState('Todos'),
     [search, setSearch] = useState(''),
@@ -424,13 +427,16 @@ function App() {
             }}
           >
             <Bell />
-            {unread && <i />}
+            {(unread || update) && <i />}
           </button>
           <button className="round" aria-label="Ajustes" onClick={() => show({ view: 'settings' })}>
             <Settings />
           </button>
         </div>
       </header>
+      {update && !modal && update.tag !== postponed && (
+        <UpdateNotice update={update} later={() => postpone(update.tag)} />
+      )}
       <main className="wrap" inert={lost || undefined}>
         {page === 0 && <Banner name={home} sensors={sensors} live={live} />}
         {(page === 0 || page === 2) && (
@@ -726,6 +732,7 @@ function App() {
           )}
           {modal.view === 'notifications' && (
             <>
+              {update && <UpdateNotice update={update} />}
               <Events rows={(live ? history : [...history, welcome]).slice(0, 5)} />
               <button className="secondary" onClick={() => go(3)}>
                 Ver actividad

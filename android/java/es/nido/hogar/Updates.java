@@ -32,32 +32,55 @@ final class Updates {
         } catch(RuntimeException ignored) { /* onResume still checks for releases */ }
     }
 
+    private static volatile boolean downloading;
+    static boolean busy(){ return downloading; }
+    static String available(Context c) {
+        String tag=prefs(c).getString("available","");
+        return Version.available(tag,"v"+BuildInfo.VERSION) ? tag : "";
+    }
+
     static void check(Context context,boolean manual,Runnable finished) {
+        start(context,manual,finished,null);
+    }
+
+    static void accept(MainActivity activity, String tag) {
+        if(!tag.isEmpty() && tag.equals(available(activity)))
+            start(activity,true,null,tag);
+    }
+
+    private static void start(Context context,boolean manual,Runnable finished,String accepted) {
         Context c=context.getApplicationContext();
         long elapsed=System.currentTimeMillis()-prefs(c).getLong("last",0);
-        if((!manual && (!automatic(c)||(elapsed>=0 && elapsed<6*HOUR))) || !checking.compareAndSet(false,true)){
+        if((!manual && (!automatic(c)||(elapsed>=0 && elapsed<5*60000L))) || !checking.compareAndSet(false,true)){
             if(manual && MainActivity.foreground()!=null) MainActivity.foreground().message("Ya hay una comprobación en curso.");
             if(finished!=null) ui.post(finished);
             return;
         }
+        downloading=accepted!=null;
+        if(downloading && MainActivity.foreground()!=null) MainActivity.foreground().syncUpdate();
         worker.execute(()->{
             String result;
-            try { result=run(c,manual); }
+            try { result=run(c,accepted); }
             catch(FileNotFoundException e) { result="No hay una versión pública disponible en GitHub. Comprueba el repositorio."; }
             catch(SecurityException e) { result="No se pudo verificar el APK o Android denegó el permiso. Instalación detenida."; }
             catch(Exception e) { result="No se ha podido actualizar. Comprueba la red y vuelve a intentarlo."; }
-            finally { checking.set(false); }
+
             String text=result;
             prefs(c).edit().putString("message",text).apply();
             ui.post(()->{
+                downloading=false;
+                checking.set(false);
                 MainActivity a=MainActivity.foreground();
-                if(a!=null && (manual || text.startsWith("Versión"))) a.message(text);
+                if(a!=null) {
+                    a.syncUpdate();
+                    if(manual) a.message(text);
+                }
                 if(finished!=null) finished.run();
             });
         });
     }
 
-    private static String run(Context c,boolean manual) throws Exception {
+    private static String run(Context c,String accepted) throws Exception {
         SharedPreferences store=prefs(c);
         long now=System.currentTimeMillis();
         long pending=now-store.getLong("pendingAt",0);
@@ -73,7 +96,7 @@ final class Updates {
         PackageManager pm=c.getPackageManager();
         PackageInfo own=pm.getPackageInfo(c.getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);
         if(code<=own.getLongVersionCode()){
-            store.edit().putLong("last",now).remove("pendingAt").apply();
+            store.edit().putLong("last",now).remove("pendingAt").remove("available").apply();
             return "Nido "+BuildInfo.VERSION+" está al día.";
         }
         JSONArray assets=release.getJSONArray("assets");
@@ -82,9 +105,17 @@ final class Updates {
             JSONObject item=assets.getJSONObject(i);
             if("Nido.apk".equals(item.getString("name")) && "uploaded".equals(item.getString("state"))) apk=item;
         }
-        if(apk==null) return "Versión "+tag+" pendiente de publicación del APK.";
+        if(apk==null) {
+            store.edit().remove("available").apply();
+            return "Versión "+tag+" pendiente de publicación del APK.";
+        }
         long size=apk.getLong("size");
         if(size<1 || size>MAX_APK) throw new SecurityException();
+        store.edit().putString("available",tag).putLong("last",now).apply();
+        // An automatic check never downloads a package. A changed release needs fresh consent.
+        if(!Version.authorized(tag,"v"+BuildInfo.VERSION,accepted))
+            return "Nido "+tag.substring(1)+" disponible.";
+        if(!pm.canRequestPackageInstalls())return "Falta el permiso de instalación de Android.";
         File file=new File(c.getCacheDir(),"candidate.apk");
         try {
             MessageDigest sha=MessageDigest.getInstance("SHA-256");
@@ -102,20 +133,7 @@ final class Updates {
                 || own.signingInfo.getApkContentsSigners().length!=1
                 || !candidate.signingInfo.getApkContentsSigners()[0].equals(own.signingInfo.getApkContentsSigners()[0]))
                 throw new SecurityException();
-            if(!manual&&!automatic(c))return "Actualización automática desactivada.";
-            if(!pm.canRequestPackageInstalls()){
-                store.edit().putLong("last",now).apply();
-                ui.post(()->{
-                    MainActivity active=MainActivity.foreground();
-                    if(active!=null)active.askPermission();
-                    else store.edit().putLong("last",0).apply();
-                });
-                return "Versión "+tag+" disponible. Falta el permiso de instalación.";
-            }
-            if(Build.VERSION.SDK_INT<31 && MainActivity.foreground()==null){
-                store.edit().putLong("last",0).apply();
-                return "Versión "+tag+" disponible al abrir Nido.";
-            }
+            if(MainActivity.foreground()==null) return "Vuelve a Nido y pulsa Instalar actualización.";
             store.edit().putLong("last",now).putLong("pendingAt",now).apply();
             try { install(c,file); }
             catch(Exception e){ store.edit().remove("pendingAt").remove("last").apply(); throw e; }

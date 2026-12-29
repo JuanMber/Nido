@@ -6,6 +6,12 @@ final class Version {
         String[] parts=tag.substring(1).split("[.]");
         return Integer.parseInt(parts[0])*1000000+Integer.parseInt(parts[1])*1000+Integer.parseInt(parts[2]);
     }
+    static boolean available(String tag, String installed) {
+        return code(installed)>0 && code(tag)>code(installed);
+    }
+    static boolean authorized(String latest, String installed, String accepted) {
+        return available(latest,installed) && latest.equals(accepted);
+    }
     static boolean trustedHost(String host){
         return "api.github.com".equals(host) || "github.com".equals(host)
             || "release-assets.githubusercontent.com".equals(host)

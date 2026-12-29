@@ -1592,3 +1592,56 @@ select:focus {
 .tv-channels {
   justify-content: space-between;
 }
+
+.update-notice {
+  background: #fff;
+  border: 1px solid #f1dfd3;
+  border-radius: 21px;
+  padding: 15px;
+  color: #242420;
+  margin-bottom: 12px;
+}
+.update-notice.floating {
+  position: fixed;
+  inset: auto 0 24px;
+  width: min(386px, calc(100% - 24px));
+  margin: 0 auto;
+  z-index: 8;
+  box-shadow: 0 8px 36px #34221129, 0 2px 6px #3422110d;
+  max-height: 75dvh;
+  overflow-y: auto;
+}
+.update-summary, .update-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.update-summary span {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  border-radius: 15px;
+  background: #fff0e4;
+  color: #d34b12;
+}
+.update-summary strong { font-size: 17px; letter-spacing: -.04em }
+.update-summary small { color: #6a655f; font-size: 14px; margin: 1px 0 0 }
+.update-actions { margin-top: 13px; font-size: 14px; font-weight: 650; gap: 7px }
+.update-actions a, .update-actions button {
+  min-height: 44px;
+  border-radius: 14px;
+  text-align: center;
+  padding: 6px 10px;
+}
+.update-actions a { flex: 1; background: #242420; color: white }
+.update-actions button { background: #f5f4f0; color: #383834 }
+.update-actions progress { flex: 1; min-width: 0; accent-color: var(--accent) }
+@media (max-width: 850px) {
+  .update-notice.floating { bottom: calc(78px + env(safe-area-inset-bottom)) }
+}
+@media (max-width: 355px) {
+  .update-notice { padding: 12px }
+  .update-actions { font-size: 13px }
+  .update-actions button { padding: 6px }
+}
