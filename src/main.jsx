@@ -1,3 +1,4 @@
+import { Direct } from './direct'
 import React, { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -141,14 +142,14 @@ function Dialog({ title, back, children }) {
   )
 }
 
-function App() {
+function App({homeDirect, linkServer}) {
   const update = useUpdate()
   const [postponed, postpone] = useState(null)
   const [page, setPage] = useState(0),
     [room, setRoom] = useState('Todos'),
     [search, setSearch] = useState(''),
     [filters, setFilters] = useState(empty)
-  const [modal, show] = useState(null),
+  const [modal, show] = useState(linkServer ? {view:'connect'} : null),
     [home, setHome] = useState(get('name', 'Mi hogar'))
   const [sample, save] = useState(() =>
       updateTV(get('demo.current', null) ?? currentDemo(get('demo', null))),
@@ -438,6 +439,7 @@ function App() {
         <UpdateNotice update={update} later={() => postpone(update.tag)} />
       )}
       <main className="wrap" inert={lost || undefined}>
+        {homeDirect && <button className="secondary" onClick={homeDirect}><Wifi/> Volver a control directo</button>}
         {page === 0 && <Banner name={home} sensors={sensors} live={live} />}
         {(page === 0 || page === 2) && (
           <section className="scenes">
@@ -1208,4 +1210,9 @@ function Connect({ connect }) {
     </form>
   )
 }
-createRoot(document.getElementById('root')).render(<App />)
+function Root(){
+  const [mode,change]=useState(window.NidoDirect && location.hostname==='nido.invalid'?'direct':'browser')
+  if(mode==='direct')return <Direct Dialog={Dialog} example={ha=>change(ha?'ha':'demo')}/>
+  return <App homeDirect={mode==='browser'?null:()=>change('direct')} linkServer={mode==='ha'}/>
+}
+createRoot(document.getElementById('root')).render(<Root />)

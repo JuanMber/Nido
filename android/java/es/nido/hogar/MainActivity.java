@@ -15,6 +15,7 @@ import java.lang.ref.WeakReference;
 public final class MainActivity extends Activity {
     private static WeakReference<MainActivity> current = new WeakReference<>(null);
     private WebView web;
+    private Direct direct;
     private String pendingPermission;
     private Button installButton;
     private final Runnable periodic = new Runnable(){
@@ -54,6 +55,8 @@ public final class MainActivity extends Activity {
         settings.setAllowContentAccess(false);
         settings.setGeolocationEnabled(false);
         settings.setSupportMultipleWindows(false);
+        direct=new Direct(this,web);
+        web.addJavascriptInterface(direct,"NidoDirect");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView w,String url) {
@@ -113,6 +116,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (options!=null) options.dismiss();
+        direct.close();
         web.destroy();
         super.onDestroy();
     }

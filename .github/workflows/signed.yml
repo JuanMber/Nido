@@ -44,6 +44,6 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" Nido.apk Nido.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --verify-tag --latest --title "Nido ${GITHUB_REF_NAME#v}" \
-            --notes "Descarga Nido.apk y ábrelo en Android 9 o posterior. Incluye una casa ficticia. Para usar dispositivos reales, vincula tu servidor desde Ajustes → Conectar Home Assistant.
+            --notes "Descarga Nido.apk y ábrelo en Android 9 o posterior. Incluye búsqueda wifi, mando para televisores Samsung compatibles, luces Govee por red local o clave API y accesos a otras aplicaciones. Home Assistant es opcional.
 
           Cuando haya una versión nueva, Nido te avisará dentro de la app. Pulsa Instalar actualización o Más tarde. También puedes instalar desde la campana de notificaciones. Android puede pedir permiso o confirmación."

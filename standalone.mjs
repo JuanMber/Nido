@@ -3,6 +3,7 @@ const html = read('dist/index.html', 'utf8')
 const embed = (url) => read('dist/' + url, 'utf8')
 const licenses = ['@fontsource-variable/dm-sans', 'react', 'react-dom', 'scheduler', 'lucide-react']
   .map((pkg) => read('node_modules/' + pkg + '/LICENSE', 'utf8'))
+  .concat(read('android/NOTICE.md','utf8'))
   .join('\n')
 const packed = html
   .replace(
