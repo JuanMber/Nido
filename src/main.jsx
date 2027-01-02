@@ -1,3 +1,4 @@
+import { Studio } from './Studio'
 import { Direct } from './direct'
 import React, { useEffect, useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -586,6 +587,7 @@ function App({homeDirect, linkServer}) {
             <Events rows={history} />
           </section>
         )}
+        <Studio />
       </main>
       {modal && (
         <Dialog

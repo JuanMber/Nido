@@ -1,3 +1,4 @@
+import { Studio } from './Studio'
 import React, { useState } from 'react'
 import {
   Bell,
@@ -250,6 +251,7 @@ export function Direct({ Dialog, example }) {
         <button className="local-demo" onClick={() => example(false)}>
           Explorar la casa de ejemplo <ChevronRight size={16} />
         </button>
+        <Studio />
       </main>
       {view && (
         <Dialog title={title[view] || d?.name || 'Nido'} back={() => go('')}>
@@ -277,6 +279,7 @@ export function Direct({ Dialog, example }) {
                 Los mandos y accesos se guardan en este móvil. Las aplicaciones externas conservan sus propios
                 permisos.
               </p>
+              <Studio />
             </>
           )}
           {view === 'updates' && (
